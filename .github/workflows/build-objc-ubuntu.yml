@@ -1,0 +1,44 @@
+name: Build OKTest ObjC Ubuntu
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install linker
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
+      - name: Fetch iOS SDK
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/xybp888/iOS-SDKs.git sdk-repo
+          cd sdk-repo
+          git sparse-checkout set iPhoneOS27.2.sdk
+          du -sh iPhoneOS27.2.sdk
+      - name: Build arm64 app
+        run: |
+          set -euxo pipefail
+          SDK="$PWD/sdk-repo/iPhoneOS27.2.sdk"
+          mkdir -p build/OKTest.app
+          CFLAGS="-target arm64-apple-ios15.0 -isysroot $SDK -F$SDK/System/Library/Frameworks -isystem $SDK/usr/include -fobjc-arc -fblocks -O2 -fno-modules"
+          clang $CFLAGS -c objc/main.m -o build/main.o
+          clang $CFLAGS -c objc/MediaAnalysisRace.m -o build/race.o
+          ls /usr/bin/*lld* /usr/lib/llvm*/bin/*lld* 2>/dev/null || true
+          clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fuse-ld=lld \
+            -F$SDK/System/Library/Frameworks \
+            -framework UIKit -framework Foundation -framework CoreGraphics \
+            -framework CoreVideo -framework CoreImage -framework UniformTypeIdentifiers \
+            -framework QuickLookThumbnailing -framework AVFoundation -framework Photos \
+            build/main.o build/race.o -o build/OKTest.app/OKTest \
+            -Wl,-platform_version -Wl,ios,15.0,15.0
+          file build/OKTest.app/OKTest
+          cp objc/Info.plist build/OKTest.app/Info.plist
+          printf 'APPL????' > build/OKTest.app/PkgInfo
+          rm -rf Payload OKTest-unsigned.ipa
+          mkdir Payload
+          cp -R build/OKTest.app Payload/
+          zip -qry OKTest-unsigned.ipa Payload
+          ls -lh OKTest-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oktest-objc-ipa
+          path: OKTest-unsigned.ipa
