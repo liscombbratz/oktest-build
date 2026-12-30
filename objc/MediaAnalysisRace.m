@@ -84,6 +84,12 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                     identifier:(NSString *)identifier
                      requestID:(int)requestID
                          reply:(void (^)(NSArray *results, NSError *error))reply;
+- (void)submitSpotlightAssetURL:(NSURL *)assetURL
+                 uniqueIdentifier:(NSString *)uniqueIdentifier
+                 bundleIdentifier:(NSString *)bundleIdentifier
+                   typeIdentifier:(NSString *)typeIdentifier
+                     sandboxToken:(NSString *)sandboxToken
+                            reply:(void (^)(NSError *error))reply;
 @end
 
 @interface QLProbeHandler : NSObject
@@ -222,7 +228,10 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                              @"MADVITextLookupRequest", @"MADVITextLookupResult",
                              @"MADRemoveBackgroundMaskRequest", @"MADRemoveBackgroundMatteRequest",
                              @"VCPProtoAssetAnalysis", @"VITextBlockAnnotation",
-                             @"VNObservation", @"VNRecognizedTextObservation"])
+                             @"VNObservation", @"VNRecognizedTextObservation",
+                             @"MADVideoRequest", @"MADVideoResult",
+                             @"MADVideoRemoveBackgroundRequest", @"MADVideoRemoveBackgroundResult",
+                             @"MADVideoSafetyClassificationRequest", @"MADVideoSafetyClassificationResult"])
     {
         Class c = NSClassFromString(name);
         if (c) [allowed addObject:c];
@@ -979,6 +988,75 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
             dt = [[NSDate date] timeIntervalSinceDate:t0];
             [self log:[NSString stringWithFormat:@"probe tryExfil missing hit=%d ms=%.0f",
                 missHit ? 1 : 0, dt * 1000.0]];
+        }
+
+        {
+            NSString *spRace = [tmp stringByAppendingPathComponent:@"sp_race.jpg"];
+            NSString *spSym = [tmp stringByAppendingPathComponent:@"sp_sym.jpg"];
+            unlink(spRace.UTF8String);
+            [decoyData writeToFile:spRace atomically:NO];
+            unlink(spSym.UTF8String);
+            symlink(probeTarget.UTF8String, spSym.UTF8String);
+            NSString *spToken = [self issueTokenForPath:spRace];
+            dispatch_semaphore_t spSem = dispatch_semaphore_create(0);
+            __block NSError *spError = nil;
+            id<RACMediaAnalysisClientProtocol> spProxy =
+                [_conn remoteObjectProxyWithErrorHandler:^(NSError *err) {
+                    spError = err;
+                    dispatch_semaphore_signal(spSem);
+                }];
+            NSURL *spURL = [NSURL fileURLWithPath:spRace];
+            [spProxy submitSpotlightAssetURL:spURL uniqueIdentifier:@"oktest-probe"
+                            bundleIdentifier:@"com.apple.mobileslideshow"
+                              typeIdentifier:@"public.jpeg"
+                                sandboxToken:spToken
+                                       reply:^(NSError *error) {
+                spError = error;
+                dispatch_semaphore_signal(spSem);
+            }];
+            usleep(50);
+            rename(spSym.UTF8String, spRace.UTF8String);
+            dispatch_semaphore_wait(spSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+            [self log:[NSString stringWithFormat:@"probe spotlight token=%d error=%@", spToken ? 1 : 0, spError]];
+
+            NSString *vdRace = [tmp stringByAppendingPathComponent:@"vd_race.jpg"];
+            NSString *vdSym = [tmp stringByAppendingPathComponent:@"vd_sym.jpg"];
+            unlink(vdRace.UTF8String);
+            [decoyData writeToFile:vdRace atomically:NO];
+            unlink(vdSym.UTF8String);
+            symlink(probeTarget.UTF8String, vdSym.UTF8String);
+            NSString *vdToken = [self issueTokenForPath:vdRace];
+            Class vcls = NSClassFromString(@"MADVideoRemoveBackgroundRequest");
+            id vreq = vcls ? [vcls new] : nil;
+            dispatch_semaphore_t vdSem = dispatch_semaphore_create(0);
+            __block NSArray *vdResults = nil;
+            __block NSError *vdError = nil;
+            id<RACMediaAnalysisClientProtocol> vdProxy =
+                [_conn remoteObjectProxyWithErrorHandler:^(NSError *err) {
+                    vdError = err;
+                    dispatch_semaphore_signal(vdSem);
+                }];
+            UTType *vdType = [UTType typeWithFilenameExtension:@"jpg"];
+            [vdProxy requestVideoProcessing:(vreq ? @[vreq] : @[])
+                                fileHandle:nil
+                                  fileType:vdType
+                                   fileURL:[NSURL fileURLWithPath:vdRace]
+                              sandboxToken:vdToken
+                                identifier:@"vd"
+                                 requestID:[self nextRequestID]
+                                     reply:^(NSArray *results, NSError *error) {
+                vdResults = results;
+                vdError = error;
+                dispatch_semaphore_signal(vdSem);
+            }];
+            usleep(50);
+            rename(vdSym.UTF8String, vdRace.UTF8String);
+            dispatch_semaphore_wait(vdSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+            id vresult = vreq ? [vreq valueForKey:@"result"] : nil;
+            NSData *vdata = vresult ? [vresult valueForKey:@"data"] : nil;
+            [self log:[NSString stringWithFormat:@"probe videoreq results=%lu error=%@ result=%@ data=%lu",
+                (unsigned long)vdResults.count, vdError, vresult ? NSStringFromClass([vresult class]) : @"nil",
+                (unsigned long)vdata.length]];
         }
 
         PHAuthorizationStatus authStatus = [PHPhotoLibrary authorizationStatus];
