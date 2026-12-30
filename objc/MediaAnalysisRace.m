@@ -1121,9 +1121,12 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         }
 
         {
+            sleep(3);
             NSArray *queries = @[
                 @"kMDItemContentType == \"public.jpeg\"",
-                @"kMDItemTextContent == \"*\""
+                @"kMDItemContentTypeTree == \"public.image\"",
+                @"kMDItemTextContent == \"*\"",
+                @"kMDItemUniqueIdentifier == \"oktest-probe\""
             ];
             for (NSString *qs in queries) {
                 CSSearchQuery *sq = [[CSSearchQuery alloc] initWithQueryString:qs attributes:@[
