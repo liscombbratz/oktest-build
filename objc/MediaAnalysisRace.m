@@ -743,6 +743,10 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         typedef void *(*QCreate)(void);
         typedef void (*QSetU64)(void *, uint64_t);
         typedef void (*QSetXPC)(void *, xpc_object_t);
+        typedef void (*QSetPart)(void *, uint64_t);
+        typedef void *(*QGetLastError)(void *);
+        typedef int (*ErrPosix)(void *);
+        typedef const char *(*ErrMsg)(void *);
         typedef void *(*QGetSingle)(void *);
         typedef const char *(*OGetPath)(void *);
         typedef void *(*OCopy)(void *);
@@ -751,6 +755,11 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         QCreate qCreate = lib ? (QCreate)dlsym(lib, "container_query_create") : NULL;
         QSetU64 qSetClass = lib ? (QSetU64)dlsym(lib, "container_query_set_class") : NULL;
         QSetXPC qSetGroups = lib ? (QSetXPC)dlsym(lib, "container_query_set_group_identifiers") : NULL;
+        QSetXPC qSetIdentifiers = lib ? (QSetXPC)dlsym(lib, "container_query_set_identifiers") : NULL;
+        QSetPart qSetPart = lib ? (QSetPart)dlsym(lib, "container_query_operation_set_part") : NULL;
+        QGetLastError qGetLastError = lib ? (QGetLastError)dlsym(lib, "container_query_get_last_error") : NULL;
+        ErrPosix errPosix = lib ? (ErrPosix)dlsym(lib, "container_error_get_posix_errno") : NULL;
+        ErrMsg errMsg = lib ? (ErrMsg)dlsym(lib, "container_error_get_message") : NULL;
         QSetU64 qSetFlags = lib ? (QSetU64)dlsym(lib, "container_query_operation_set_flags") : NULL;
         QGetSingle qGetSingle = lib ? (QGetSingle)dlsym(lib, "container_query_get_single_result") : NULL;
         OGetPath oGetPath = lib ? (OGetPath)dlsym(lib, "container_object_get_path") : NULL;
@@ -759,7 +768,7 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         OActivate oActivate = lib ? (OActivate)dlsym(lib, "container_object_sandbox_extension_activate") : NULL;
         [self log:[NSString stringWithFormat:@"mcm lib=%d symbols=%d", lib ? 1 : 0,
             (qCreate && qSetClass && qSetGroups && qGetSingle && oGetPath) ? 1 : 0]];
-        NSArray *ids = @[@"group.com.apple.notes", @"group.com.apple.mobilenotes", @"systemgroup.com.apple.notes", @"com.apple.mobilenotes"];
+        NSArray *ids = @[@"group.com.apple.notes", @"group.com.apple.mobilenotes", @"systemgroup.com.apple.notes", @"com.apple.mobilenotes", @"com.apple.Notes"];
         NSArray *classes = @[@7, @9, @8, @3, @2];
         for (NSString *gid in ids) {
             for (NSNumber *clsNum in classes) {
@@ -768,9 +777,20 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 if (!q) continue;
                 qSetClass(q, (uint64_t)[clsNum unsignedLongLongValue]);
                 xpc_object_t xid = xpc_string_create(gid.UTF8String);
-                qSetGroups(q, xid);
-                if (qSetFlags) qSetFlags(q, 0x900000000ULL);
+                if ([gid hasPrefix:@"group."] || [gid hasPrefix:@"systemgroup."]) qSetGroups(q, xid);
+                else if (qSetIdentifiers) qSetIdentifiers(q, xid);
+                else qSetGroups(q, xid);
+                if (qSetPart) qSetPart(q, 0);
+                if (qSetFlags) qSetFlags(q, 0x100000000ULL);
                 void *res = qGetSingle(q);
+                int qerr = 0;
+                NSString *qmsg = nil;
+                if (!res && qGetLastError) {
+                    void *err = qGetLastError(q);
+                    qerr = err && errPosix ? errPosix(err) : 0;
+                    const char *m = err && errMsg ? errMsg(err) : NULL;
+                    qmsg = m ? [NSString stringWithUTF8String:m] : nil;
+                }
                 NSString *path = nil;
                 BOOL activated = NO;
                 int tokenLen = 0;
@@ -787,8 +807,9 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                         }
                     }
                 }
-                [self log:[NSString stringWithFormat:@"mcm %@ cls=%lu path=%@ tok=%d act=%d",
-                    gid, (unsigned long)[clsNum unsignedLongLongValue], path ?: @"nil", tokenLen, activated ? 1 : 0]];
+                [self log:[NSString stringWithFormat:@"mcm %@ cls=%lu path=%@ tok=%d act=%d err=%d/%@",
+                    gid, (unsigned long)[clsNum unsignedLongLongValue], path ?: @"nil", tokenLen, activated ? 1 : 0,
+                    qerr, qmsg ?: @""]];
                 if (path.length) {
                     NSString *notePath = [path stringByAppendingPathComponent:@"NoteStore.sqlite"];
                     NSFileHandle *nh = [NSFileHandle fileHandleForReadingAtPath:notePath];
