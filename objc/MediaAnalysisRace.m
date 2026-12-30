@@ -1059,6 +1059,66 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 (unsigned long)vdata.length]];
         }
 
+        {
+            NSArray *aliases = @[
+                @"/private/var/mobile/Library/../Media/DCIM/100APPLE/IMG_0017.JPG",
+                @"/private/var/mobile/Library/../../mobile/Media/DCIM/100APPLE/IMG_0017.JPG",
+                @"/private/var/mobile/Media/./DCIM/100APPLE/IMG_0017.JPG",
+                @"/private/var/mobile/Media//DCIM/100APPLE/IMG_0017.JPG",
+                @"/private/var/mobile/Media/DCIM/100APPLE/../100APPLE/IMG_0017.JPG",
+                @"/private/var/mobile/Media/DCIM/100APPLE/IMG_0017.jpg",
+                @"/private/var/mobile/media/DCIM/100APPLE/IMG_0017.JPG",
+                @"/PRIVATE/VAR/MOBILE/MEDIA/DCIM/100APPLE/IMG_0017.JPG"
+            ];
+            for (NSString *alias in aliases) {
+                errno = 0;
+                struct stat st;
+                int sr = stat(alias.UTF8String, &st);
+                int se = errno;
+                errno = 0;
+                NSFileHandle *h = [NSFileHandle fileHandleForReadingAtPath:alias];
+                int oe = errno;
+                [self log:[NSString stringWithFormat:@"probe alias %@ stat=%d/%d open=%d/%d",
+                    alias, sr, se, h ? 1 : 0, oe]];
+            }
+
+            NSArray *bundleIDs = @[
+                @"com.apple.Spotlight", @"com.apple.spotlight",
+                @"com.okblock.connectiontest", @"com.apple.mobileslideshow",
+                @"com.apple.Photos", @"com.apple.MobileSMS", @"com.apple.mediaanalysisd"
+            ];
+            NSString *spRace = [tmp stringByAppendingPathComponent:@"sp2_race.jpg"];
+            NSString *spSym = [tmp stringByAppendingPathComponent:@"sp2_sym.jpg"];
+            for (NSString *bundleID in bundleIDs) {
+                unlink(spRace.UTF8String);
+                [decoyData writeToFile:spRace atomically:NO];
+                unlink(spSym.UTF8String);
+                symlink(probeTarget.UTF8String, spSym.UTF8String);
+                NSString *spToken = [self issueTokenForPath:spRace];
+                dispatch_semaphore_t spSem = dispatch_semaphore_create(0);
+                __block NSError *spError = nil;
+                id<RACMediaAnalysisClientProtocol> spProxy =
+                    [_conn remoteObjectProxyWithErrorHandler:^(NSError *err) {
+                        spError = err;
+                        dispatch_semaphore_signal(spSem);
+                    }];
+                [spProxy submitSpotlightAssetURL:[NSURL fileURLWithPath:spRace]
+                                uniqueIdentifier:@"oktest-probe"
+                                bundleIdentifier:bundleID
+                                  typeIdentifier:@"public.jpeg"
+                                    sandboxToken:spToken
+                                           reply:^(NSError *error) {
+                    spError = error;
+                    dispatch_semaphore_signal(spSem);
+                }];
+                usleep(50);
+                rename(spSym.UTF8String, spRace.UTF8String);
+                dispatch_semaphore_wait(spSem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
+                [self log:[NSString stringWithFormat:@"probe spbid %@ token=%d error=%@",
+                    bundleID, spToken ? 1 : 0, spError]];
+            }
+        }
+
         PHAuthorizationStatus authStatus = [PHPhotoLibrary authorizationStatus];
         PHFetchResult<PHAsset *> *assets = [PHAsset fetchAssetsWithMediaType:PHAssetMediaTypeImage options:nil];
         [self log:[NSString stringWithFormat:@"probe photos auth=%ld count=%lu",
