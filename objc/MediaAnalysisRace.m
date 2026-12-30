@@ -735,6 +735,18 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
 {
     [self setupLogFile];
     [self log:@"=== start (200x200 exfil + OCR) ==="];
+    PHAuthorizationStatus auth = [PHPhotoLibrary authorizationStatus];
+    if (auth != PHAuthorizationStatusAuthorized) {
+        dispatch_semaphore_t authSem = dispatch_semaphore_create(0);
+        [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus status) {
+            [self log:[NSString stringWithFormat:@"photos auth result=%ld", (long)status]];
+            dispatch_semaphore_signal(authSem);
+        }];
+        dispatch_semaphore_wait(authSem, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC));
+        [self log:[NSString stringWithFormat:@"photos auth after=%ld", (long)[PHPhotoLibrary authorizationStatus]]];
+    } else {
+        [self log:@"photos auth already authorized"];
+    }
     [self ensureConnection];
 
     NSString *tmp = NSTemporaryDirectory();
