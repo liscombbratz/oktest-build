@@ -1121,17 +1121,35 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         }
 
         {
-            sleep(3);
+            CSSearchableItemAttributeSet *testAS = [[CSSearchableItemAttributeSet alloc] initWithItemContentType:@"public.text"];
+            testAS.title = @"selftest";
+            testAS.textContent = @"helloprobe";
+            CSSearchableItem *testItem = [[CSSearchableItem alloc] initWithUniqueIdentifier:@"selftest-uid"
+                                                                           domainIdentifier:@"selftest-domain"
+                                                                               attributeSet:testAS];
+            dispatch_semaphore_t idxSem = dispatch_semaphore_create(0);
+            __block NSError *idxError = nil;
+            [[CSSearchableIndex defaultSearchableIndex] indexSearchableItems:@[testItem]
+                completionHandler:^(NSError *error) {
+                    idxError = error;
+                    dispatch_semaphore_signal(idxSem);
+                }];
+            dispatch_semaphore_wait(idxSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+            [self log:[NSString stringWithFormat:@"probe csindex error=%@", idxError]];
+            sleep(2);
             NSArray *queries = @[
+                @"helloprobe",
+                @"kMDItemTextContent == \"helloprobe\"",
+                @"kMDItemTitle == \"selftest\"",
+                @"kMDItemTextContent == \"*\"",
                 @"kMDItemContentType == \"public.jpeg\"",
                 @"kMDItemContentTypeTree == \"public.image\"",
-                @"kMDItemTextContent == \"*\"",
-                @"kMDItemUniqueIdentifier == \"oktest-probe\""
+                @"oktest-probe"
             ];
             for (NSString *qs in queries) {
                 CSSearchQuery *sq = [[CSSearchQuery alloc] initWithQueryString:qs attributes:@[
                     @"kMDItemTextContent", @"kMDItemContentDescription", @"kMDItemThumbnailData",
-                    @"kMDItemTitle", @"kMDItemContentType", @"kMDItemUniqueIdentifier"
+                    @"kMDItemTitle", @"kMDItemContentType"
                 ]];
                 __block NSUInteger found = 0;
                 __block BOOL saved = NO;
@@ -1139,13 +1157,10 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                     for (CSSearchableItem *item in items) {
                         found++;
                         CSSearchableItemAttributeSet *as = item.attributeSet;
-                        NSData *thumb = [as valueForKey:@"thumbnailData"];
-                        if (!thumb) thumb = [as valueForKey:@"kMDItemThumbnailData"];
-                        NSString *desc = [as contentDescription];
-                        NSString *text = [as valueForKey:@"textContent"];
-                        if (!text) text = [as valueForKey:@"kMDItemTextContent"];
+                        NSData *thumb = [as thumbnailData];
+                        NSString *text = [as textContent];
                         [self log:[NSString stringWithFormat:@"probe csq item uid=%@ title=%@ desc=%@ text=%@ thumb=%lu",
-                            item.uniqueIdentifier, as.title, desc, text, (unsigned long)thumb.length]];
+                            item.uniqueIdentifier, as.title, as.contentDescription, text, (unsigned long)thumb.length]];
                         if (thumb.length && !saved) {
                             saved = YES;
                             [thumb writeToFile:[tmp stringByAppendingPathComponent:@"probe_spot_thumb.png"] atomically:YES];
