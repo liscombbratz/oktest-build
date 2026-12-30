@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>OKTest</string>
-    <key>CFBundleExecutable</key><string>OKTest</string>
-    <key>CFBundleIdentifier</key><string>com.okblock.connectiontest</string>
+    <key>CFBundleDisplayName</key><string>OKProbe2</string>
+    <key>CFBundleExecutable</key><string>OKProbe2</string>
+    <key>CFBundleIdentifier</key><string>com.okblock.probe2</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>OKTest</string>
+    <key>CFBundleName</key><string>OKProbe2</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
