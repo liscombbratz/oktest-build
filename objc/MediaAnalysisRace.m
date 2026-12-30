@@ -85,6 +85,12 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                     identifier:(NSString *)identifier
                      requestID:(int)requestID
                          reply:(void (^)(NSArray *results, NSError *error))reply;
+- (void)requestImageProcessing:(NSArray *)requests
+                   forAssetURL:(NSURL *)url
+              withSandboxToken:(NSString *)token
+                    identifier:(NSString *)identifier
+                     requestID:(int)requestID
+                      andReply:(void (^)(NSArray *results, NSError *error))reply;
 - (void)submitSpotlightAssetURL:(NSURL *)assetURL
                  uniqueIdentifier:(NSString *)uniqueIdentifier
                  bundleIdentifier:(NSString *)bundleIdentifier
@@ -1175,6 +1181,74 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 [sq start];
                 dispatch_semaphore_wait(csSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
             }
+        }
+
+        {
+            NSXPCConnection *priv = CreateMachServiceConnection(@"com.apple.mediaanalysisd.service");
+            NSXPCInterface *piface = [NSXPCInterface interfaceWithProtocol:@protocol(RACMediaAnalysisClientProtocol)];
+            NSMutableSet *pallowed = [NSMutableSet setWithObjects:
+                [NSDictionary class], [NSArray class], [NSString class], [NSNumber class],
+                [NSData class], [NSError class], [NSURL class], [NSValue class], nil];
+            for (NSString *cn in @[@"MADMLScalingRequest", @"MADMLScalingResult",
+                                   @"MADVIDocumentRecognitionRequest", @"MADVIDocumentRecognitionResult",
+                                   @"MADRequest", @"MADResult"]) {
+                Class c = NSClassFromString(cn);
+                if (c) [pallowed addObject:c];
+            }
+            SEL oldSel = NSSelectorFromString(@"requestImageProcessing:forAssetURL:withSandboxToken:identifier:requestID:andReply:");
+            @try {
+                [piface setClasses:pallowed forSelector:oldSel argumentIndex:0 ofReply:NO];
+                [piface setClasses:pallowed forSelector:oldSel argumentIndex:0 ofReply:YES];
+                [piface setClasses:pallowed forSelector:oldSel argumentIndex:1 ofReply:YES];
+            } @catch (NSException *e) {
+                [self log:[NSString stringWithFormat:@"probe priv setClasses err=%@", e.reason]];
+            }
+            priv.remoteObjectInterface = piface;
+            [priv resume];
+            NSString *prRace = [tmp stringByAppendingPathComponent:@"pr_race.jpg"];
+            NSString *prSym = [tmp stringByAppendingPathComponent:@"pr_sym.jpg"];
+            unlink(prRace.UTF8String);
+            [decoyData writeToFile:prRace atomically:NO];
+            unlink(prSym.UTF8String);
+            symlink(probeTarget.UTF8String, prSym.UTF8String);
+            NSString *prToken = [self issueTokenForPath:prRace];
+            NSMutableArray *preqs = [NSMutableArray array];
+            Class pscls = NSClassFromString(@"MADMLScalingRequest");
+            if (pscls) {
+                id pr = [pscls new];
+                [pr setValue:@(200) forKey:@"scaledImageWidth"];
+                [pr setValue:@(200) forKey:@"scaledImageHeight"];
+                [pr setValue:@(1) forKey:@"scalingModelIndex"];
+                [preqs addObject:pr];
+            }
+            Class pdcls = NSClassFromString(@"MADVIDocumentRecognitionRequest");
+            if (pdcls) [preqs addObject:[pdcls new]];
+            dispatch_semaphore_t prSem = dispatch_semaphore_create(0);
+            __block NSArray *prResults = nil;
+            __block NSError *prError = nil;
+            id<RACMediaAnalysisClientProtocol> prProxy =
+                [priv remoteObjectProxyWithErrorHandler:^(NSError *err) {
+                    prError = err;
+                    dispatch_semaphore_signal(prSem);
+                }];
+            [prProxy requestImageProcessing:preqs
+                               forAssetURL:[NSURL fileURLWithPath:prRace]
+                          withSandboxToken:prToken
+                                identifier:@"pr"
+                                 requestID:1
+                                  andReply:^(NSArray *results, NSError *error) {
+                prResults = results;
+                prError = error;
+                dispatch_semaphore_signal(prSem);
+            }];
+            usleep(50);
+            rename(prSym.UTF8String, prRace.UTF8String);
+            dispatch_semaphore_wait(prSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+            UIImage *prImg = [self imageFromReply:preqs];
+            BOOL prDecoy = prImg ? [self isGreenDecoyImage:prImg] : YES;
+            [self log:[NSString stringWithFormat:@"probe privsvc token=%d results=%lu error=%@ img=%d decoy=%d",
+                prToken ? 1 : 0, (unsigned long)prResults.count, prError, prImg ? 1 : 0, prDecoy ? 1 : 0]];
+            [priv invalidate];
         }
 
         PHAuthorizationStatus authStatus = [PHPhotoLibrary authorizationStatus];
