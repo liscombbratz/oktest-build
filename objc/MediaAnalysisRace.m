@@ -820,6 +820,21 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         }
     }
 
+    {
+        NSString *groupRoot = @"/private/var/mobile/Containers/Shared/AppGroup";
+        NSError *der = nil;
+        NSArray *dirs = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:groupRoot error:&der];
+        [self log:[NSString stringWithFormat:@"probe appgroup list count=%lu err=%@",
+            (unsigned long)dirs.count, der]];
+        NSString *notePath = [groupRoot stringByAppendingPathComponent:
+            @"454CD2B7-B903-47ED-947C-EEB94E63B3F2/NoteStore.sqlite"];
+        NSFileHandle *nh = [NSFileHandle fileHandleForReadingAtPath:notePath];
+        [self log:[NSString stringWithFormat:@"probe direct note handle=%d path=%@", nh ? 1 : 0, notePath]];
+        if (nh) {
+            NSData *head = [nh readDataOfLength:16];
+            [self log:[NSString stringWithFormat:@"probe direct note head=%@", head]];
+        }
+    }
     [self log:@"probe mcm done"];
     return;
 
