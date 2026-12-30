@@ -12,12 +12,12 @@ jobs:
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/xybp888/iOS-SDKs.git sdk-repo
           cd sdk-repo
-          git sparse-checkout set iPhoneOS27.2.sdk
-          du -sh iPhoneOS27.2.sdk
+          git sparse-checkout set iPhoneOS18.6.sdk
+          du -sh iPhoneOS18.6.sdk
       - name: Build arm64 app
         run: |
           set -euxo pipefail
-          SDK="$PWD/sdk-repo/iPhoneOS27.2.sdk"
+          SDK="$PWD/sdk-repo/iPhoneOS18.6.sdk"
           mkdir -p build/OKTest.app
           CFLAGS="-target arm64-apple-ios15.0 -isysroot $SDK -F$SDK/System/Library/Frameworks -isystem $SDK/usr/include -fobjc-arc -fblocks -O2 -fno-modules"
           clang $CFLAGS -c objc/main.m -o build/main.o
