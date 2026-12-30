@@ -28,6 +28,7 @@
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
+#import <CoreSpotlight/CoreSpotlight.h>
 
 // sandbox_extension_issue_file 是 libSystem 私有符号，公开 .tbd 里没有，
 // 这里用 dlsym 运行时解析，避免给工程加 -Wl,-undefined,dynamic_lookup。
@@ -1116,6 +1117,45 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 dispatch_semaphore_wait(spSem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
                 [self log:[NSString stringWithFormat:@"probe spbid %@ token=%d error=%@",
                     bundleID, spToken ? 1 : 0, spError]];
+            }
+        }
+
+        {
+            NSArray *queries = @[
+                @"kMDItemContentType == \"public.jpeg\"",
+                @"kMDItemTextContent == \"*\""
+            ];
+            for (NSString *qs in queries) {
+                CSSearchQuery *sq = [[CSSearchQuery alloc] initWithQueryString:qs attributes:@[
+                    @"kMDItemTextContent", @"kMDItemContentDescription", @"kMDItemThumbnailData",
+                    @"kMDItemTitle", @"kMDItemContentType", @"kMDItemUniqueIdentifier"
+                ]];
+                __block NSUInteger found = 0;
+                __block BOOL saved = NO;
+                sq.foundItemsHandler = ^(NSArray<CSSearchableItem *> *items) {
+                    for (CSSearchableItem *item in items) {
+                        found++;
+                        CSSearchableItemAttributeSet *as = item.attributeSet;
+                        NSData *thumb = [as valueForKey:@"thumbnailData"];
+                        if (!thumb) thumb = [as valueForKey:@"kMDItemThumbnailData"];
+                        NSString *desc = [as contentDescription];
+                        NSString *text = [as valueForKey:@"textContent"];
+                        if (!text) text = [as valueForKey:@"kMDItemTextContent"];
+                        [self log:[NSString stringWithFormat:@"probe csq item uid=%@ title=%@ desc=%@ text=%@ thumb=%lu",
+                            item.uniqueIdentifier, as.title, desc, text, (unsigned long)thumb.length]];
+                        if (thumb.length && !saved) {
+                            saved = YES;
+                            [thumb writeToFile:[tmp stringByAppendingPathComponent:@"probe_spot_thumb.png"] atomically:YES];
+                        }
+                    }
+                };
+                dispatch_semaphore_t csSem = dispatch_semaphore_create(0);
+                sq.completionHandler = ^(NSError *error) {
+                    [self log:[NSString stringWithFormat:@"probe csq done q=%@ found=%lu error=%@", qs, (unsigned long)found, error]];
+                    dispatch_semaphore_signal(csSem);
+                };
+                [sq start];
+                dispatch_semaphore_wait(csSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
             }
         }
 
