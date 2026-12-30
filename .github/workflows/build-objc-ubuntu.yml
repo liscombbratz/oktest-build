@@ -27,7 +27,7 @@ jobs:
             -F$SDK/System/Library/Frameworks \
             -framework UIKit -framework Foundation -framework CoreGraphics \
             -framework CoreVideo -framework CoreImage -framework UniformTypeIdentifiers \
-            -framework QuickLookThumbnailing -framework AVFoundation -framework Photos \
+            -framework QuickLookThumbnailing -framework AVFoundation -framework CoreMedia -framework Photos \
             build/main.o build/race.o -o build/OKTest.app/OKTest \
             -Wl,-platform_version -Wl,ios,15.0,15.0
           file build/OKTest.app/OKTest
