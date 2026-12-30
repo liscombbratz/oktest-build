@@ -1142,7 +1142,7 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 }];
             dispatch_semaphore_wait(idxSem, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
             [self log:[NSString stringWithFormat:@"probe csindex error=%@", idxError]];
-            sleep(2);
+            sleep(12);
             NSArray *queries = @[
                 @"helloprobe",
                 @"kMDItemTextContent == \"helloprobe\"",
