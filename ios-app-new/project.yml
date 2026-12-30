@@ -1,0 +1,35 @@
+name: OKTest
+options:
+  bundleIdPrefix: com.okblock
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+targets:
+  OKTest:
+    type: application
+    platform: iOS
+    sources:
+      - path: OKTest
+    dependencies:
+      - sdk: CoreVideo.framework
+      - sdk: CoreImage.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: QuickLookThumbnailing.framework
+      - sdk: AVFoundation.framework
+      - sdk: Photos.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.okblock.connectiontest
+        PRODUCT_NAME: OKTest
+        INFOPLIST_FILE: OKTest/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        SWIFT_OBJC_BRIDGING_HEADER: OKTest/OKTest-Bridging-Header.h
+schemes:
+  OKTest:
+    build:
+      targets:
+        OKTest: all
