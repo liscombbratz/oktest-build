@@ -827,12 +827,28 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
         [self log:[NSString stringWithFormat:@"probe appgroup list count=%lu err=%@",
             (unsigned long)dirs.count, der]];
         NSString *notePath = [groupRoot stringByAppendingPathComponent:
-            @"454CD2B7-B903-47ED-947C-EEB94E63B3F2/NoteStore.sqlite"];
+            @"E7F2085C-678E-4AD0-A06A-D630CA95E2FC/NoteStore.sqlite"];
         NSFileHandle *nh = [NSFileHandle fileHandleForReadingAtPath:notePath];
         [self log:[NSString stringWithFormat:@"probe direct note handle=%d path=%@", nh ? 1 : 0, notePath]];
         if (nh) {
             NSData *head = [nh readDataOfLength:16];
             [self log:[NSString stringWithFormat:@"probe direct note head=%@", head]];
+        }
+        NSString *kcPath = @"/private/var/Keychains/keychain-2.db";
+        NSFileHandle *kh = [NSFileHandle fileHandleForReadingAtPath:kcPath];
+        [self log:[NSString stringWithFormat:@"probe keychain handle=%d", kh ? 1 : 0]];
+        NSError *kerr = nil;
+        NSArray *kfiles = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:@"/private/var/Keychains" error:&kerr];
+        [self log:[NSString stringWithFormat:@"probe keychain list count=%lu err=%@", (unsigned long)kfiles.count, kerr]];
+        Class lsClass = NSClassFromString(@"LSApplicationWorkspace");
+        id ws = lsClass ? ((id(*)(id, SEL))objc_msgSend)(lsClass, NSSelectorFromString(@"defaultWorkspace")) : nil;
+        NSArray *apps = ws ? ((id(*)(id, SEL))objc_msgSend)(ws, NSSelectorFromString(@"allInstalledApplications")) : nil;
+        [self log:[NSString stringWithFormat:@"probe lsapps class=%d count=%lu", lsClass ? 1 : 0, (unsigned long)apps.count]];
+        if (apps.count > 0) {
+            id first = apps.firstObject;
+            NSString *bid = nil;
+            @try { bid = ((id(*)(id, SEL))objc_msgSend)(first, NSSelectorFromString(@"bundleIdentifier")); } @catch (id e) {}
+            [self log:[NSString stringWithFormat:@"probe lsapps first=%@", bid]];
         }
     }
     [self log:@"probe mcm done"];
