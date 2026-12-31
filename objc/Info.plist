@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>OKNotes</string>
+    <key>CFBundleDisplayName</key><string>OKProbe2</string>
     <key>CFBundleExecutable</key><string>OKTest</string>
-    <key>CFBundleIdentifier</key><string>com.apple.mobile.MobileHouseArrest</string>
+    <key>CFBundleIdentifier</key><string>com.okblock.probe2</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>OKTest</string>
     <key>CFBundlePackageType</key><string>APPL</string>

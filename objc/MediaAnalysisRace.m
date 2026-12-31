@@ -781,7 +781,7 @@ static NSXPCConnection *CreateMachServiceConnection(NSString *serviceName)
                 else if (qSetIdentifiers) qSetIdentifiers(q, xid);
                 else qSetGroups(q, xid);
                 if (qSetPart) qSetPart(q, 0);
-                if (qSetFlags) qSetFlags(q, 0x100000000ULL);
+                if (qSetFlags) qSetFlags(q, 0x900000000ULL);
                 void *res = qGetSingle(q);
                 int qerr = 0;
                 NSString *qmsg = nil;
