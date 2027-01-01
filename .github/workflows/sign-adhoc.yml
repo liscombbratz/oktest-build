@@ -1,0 +1,39 @@
+name: Ad-hoc sign enterprise IPA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/sign-adhoc.yml"
+jobs:
+  sign:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download archive IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 53150190611 --repo liscombbratz/oktest-build -n oknotes-enterprise-unsigned-ipa -D dl
+      - name: Ad-hoc sign both bundle IDs
+        run: |
+          set -euxo pipefail
+          for mode in mha okblock; do
+            rm -rf work && mkdir work && cd work
+            unzip -q ../dl/OKNotes-enterprise-unsigned.ipa
+            if [ "$mode" = "okblock" ]; then
+              /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.okblock.oknotes" Payload/OKTest.app/Info.plist
+              /usr/libexec/PlistBuddy -c "Set :bundleIdentifier com.okblock.oknotes" iTunesMetadata.plist
+              /usr/libexec/PlistBuddy -c "Set :softwareVersionBundleId com.okblock.oknotes" iTunesMetadata.plist
+            fi
+            codesign --force --sign - --timestamp=none Payload/OKTest.app
+            codesign -dv --verbose=2 Payload/OKTest.app 2>&1 || true
+            zip -qry "../OKNotes-enterprise-$mode-adhoc.ipa" Payload iTunesMetadata.plist
+            cd ..
+          done
+          ls -lh *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oknotes-adhoc-ipas
+          path: |
+            OKNotes-enterprise-mha-adhoc.ipa
+            OKNotes-enterprise-okblock-adhoc.ipa
