@@ -2,8 +2,8 @@ import plistlib
 meta = {
     "itemName": "OKNotes",
     "artistName": "OKNotes",
-    "bundleIdentifier": "com.apple.mobile.MobileHouseArrest",
-    "softwareVersionBundleId": "com.apple.mobile.MobileHouseArrest",
+    "bundleIdentifier": "com.okblock.oknotes",
+    "softwareVersionBundleId": "com.okblock.oknotes",
     "softwareVersionExternalIdentifier": 0,
     "bundleVersion": "1",
     "softwareVersionExternalIdentifiers": [1],

@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleDisplayName</key><string>OKNotes</string>
     <key>CFBundleExecutable</key><string>OKTest</string>
-    <key>CFBundleIdentifier</key><string>com.apple.mobile.MobileHouseArrest</string>
+    <key>CFBundleIdentifier</key><string>com.okblock.oknotes</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>OKTest</string>
     <key>CFBundlePackageType</key><string>APPL</string>
