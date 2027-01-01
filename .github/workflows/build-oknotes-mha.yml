@@ -5,14 +5,14 @@ on:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Build unsigned IPA
+      - name: Archive and package enterprise-layout IPA
         run: |
           set -euxo pipefail
           xcodebuild \
@@ -20,20 +20,41 @@ jobs:
             -scheme OKNotes \
             -configuration Release \
             -sdk iphoneos \
-            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
+            -archivePath "$PWD/build/OKNotes.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            build
-          test -d "build/Release-iphoneos/OKTest.app"
-          rm -rf Payload OKNotes-MHA-unsigned.ipa
+            archive
+          APP="build/OKNotes.xcarchive/Products/Applications/OKTest.app"
+          test -d "$APP"
+          rm -rf Payload OKNotes-enterprise-unsigned.ipa
           mkdir -p Payload
-          cp -R "build/Release-iphoneos/OKTest.app" Payload/
+          cp -R "$APP" Payload/
           chmod +x "Payload/OKTest.app/OKTest"
-          zip -qry OKNotes-MHA-unsigned.ipa Payload
-          ls -lh OKNotes-MHA-unsigned.ipa
+          python3 - <<'PY'
+import plistlib
+meta = {
+    "itemName": "OKNotes",
+    "artistName": "OKNotes",
+    "bundleIdentifier": "com.apple.mobile.MobileHouseArrest",
+    "softwareVersionBundleId": "com.apple.mobile.MobileHouseArrest",
+    "softwareVersionExternalIdentifier": 0,
+    "bundleVersion": "1",
+    "softwareVersionExternalIdentifiers": [1],
+    "genre": "Utilities",
+    "genreId": 6002,
+    "isCompressed": True,
+    "hasMessagesExtension": False,
+    "isEnterprise": True,
+    "isAdHoc": False,
+}
+with open("iTunesMetadata.plist", "wb") as f:
+    plistlib.dump(meta, f, fmt=plistlib.FMT_BINARY)
+PY
+          zip -qry OKNotes-enterprise-unsigned.ipa Payload iTunesMetadata.plist
+          unzip -l OKNotes-enterprise-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: oknotes-mha-xcode-ipa
-          path: OKNotes-MHA-unsigned.ipa
+          name: oknotes-enterprise-unsigned-ipa
+          path: OKNotes-enterprise-unsigned.ipa
