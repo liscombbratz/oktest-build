@@ -1,0 +1,38 @@
+name: OKNotes
+options:
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+targets:
+  OKNotes:
+    type: application
+    platform: iOS
+    sources:
+      - path: objc
+        excludes:
+          - Info.plist
+    dependencies:
+      - sdk: CoreVideo.framework
+      - sdk: CoreImage.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: QuickLookThumbnailing.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreMedia.framework
+      - sdk: Photos.framework
+      - sdk: CoreSpotlight.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.apple.mobile.MobileHouseArrest
+        PRODUCT_NAME: OKTest
+        INFOPLIST_FILE: objc/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+schemes:
+  OKNotes:
+    build:
+      targets:
+        OKNotes: all

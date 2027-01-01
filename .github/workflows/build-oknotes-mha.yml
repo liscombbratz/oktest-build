@@ -1,0 +1,39 @@
+name: Build OKNotes MHA Xcode
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build unsigned IPA
+        run: |
+          set -euxo pipefail
+          xcodebuild \
+            -project OKNotes.xcodeproj \
+            -scheme OKNotes \
+            -configuration Release \
+            -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+          test -d "build/Release-iphoneos/OKTest.app"
+          rm -rf Payload OKNotes-MHA-unsigned.ipa
+          mkdir -p Payload
+          cp -R "build/Release-iphoneos/OKTest.app" Payload/
+          chmod +x "Payload/OKTest.app/OKTest"
+          zip -qry OKNotes-MHA-unsigned.ipa Payload
+          ls -lh OKNotes-MHA-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oknotes-mha-xcode-ipa
+          path: OKNotes-MHA-unsigned.ipa
